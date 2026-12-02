@@ -1,0 +1,4 @@
+- insert:
+    - id: prompt-mixer
+      name: dsh-prompt-mixer
+      config: {}

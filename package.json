@@ -1,0 +1,57 @@
+{
+  "name": "dsh-prompt-mixer",
+  "version": "0.2.0",
+  "publishConfig": {
+    "access": "public"
+  },
+  "description": "Mix short prompt snippets in the DeepSeek Harness composer: multi-select, categories, drag ordering, conflict warnings, official presets, and automatic injection before/after the next message",
+  "license": "GPL-3.0-or-later",
+  "author": "zixiany <312738813@qq.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zixiany/dsh-prompt-mixer.git"
+  },
+  "homepage": "https://github.com/zixiany/dsh-prompt-mixer#readme",
+  "bugs": {
+    "url": "https://github.com/zixiany/dsh-prompt-mixer/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "cordis",
+    "prompt",
+    "preset",
+    "composer",
+    "snippet",
+    "mixer",
+    "conflict"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "README.en.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": []
+    }
+  }
+}

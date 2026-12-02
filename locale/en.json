@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Prompt mixer",
+    "description": "An expandable prompt-mixing panel beside the composer: combine short prompt snippets by category with multi-select, custom presets, drag ordering, sticky flags, conflict warnings, and official presets. Selected text is attached before or after the next message, with selection kept per Session.",
+    "detail": "docs/DETAIL.md"
+  }
+}
