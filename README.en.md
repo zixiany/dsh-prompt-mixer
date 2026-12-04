@@ -10,7 +10,7 @@ A DeepSeek Harness plugin. It turns short prompt snippets into an expandable pan
 - **Categories and ordering**: presets are grouped by category; drag a preset to reorder it or move it to another category; reorder categories with the up/down controls, and delete a category (its presets move into the first remaining one; the last category cannot be deleted).
 - **Resizable panel**: drag the handle under the list to change its height; the height is remembered.
 - **Official presets**: an "Official presets" button opens a built-in list grouped into six categories, with per-item and whole-category add buttons. Conflicts are shown in normal text; only the selected-conflict state is red.
-- **Sticky flag**: mark a preset as sticky (★). Sticky presets stay selected after a send; ordinary ones are consumed by one send.
+- **Sticky flag**: mark a preset as sticky (★). Sticky presets stay checked; ordinary ones are unchecked as soon as a send is accepted, while steering messages in the same turn reuse what that turn already sent.
 - **Conflict warnings**: while editing a preset, tick the presets it conflicts with; selecting conflicting presets marks them red and a hover tooltip names the conflict.
 - **Insert position**: one global Before/After switch at the top of the panel.
 - **Per-Session selection**: every conversation keeps its own selection.

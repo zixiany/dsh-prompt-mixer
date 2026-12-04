@@ -2,6 +2,18 @@
 
 All notable changes to this package.
 
+## 0.2.2 — 2026-12-03
+
+- Fixed one-shot presets staying checked after a send. The checkbox is now cleared as soon as the send is accepted, while a per-turn cache still reuses those presets for steering messages in the same turn.
+- Removed the reliance on a session `turn/end` event for consuming the selection, which could leave it stuck.
+
+## 0.2.1 — 2026-12-03
+
+- Fixed presets not being attached to steering/interjection messages or to later messages in the same turn. A one-shot selection is now cleared from the checkbox as soon as the send is accepted, while steering messages in that turn reuse the presets already sent in it.
+- Fixed the checkbox staying checked after a send.
+- Fixed injection landing on synthetic user-role context (runtime/time snapshots, skill catalog) instead of the message the user actually sent. Only user-authored sources are targeted now.
+- Presets are appended to the real user message even when its text contains newlines.
+
 ## 0.2.0 — 2026-12-02
 
 - Renamed the package from `dsh-preset-prompts` to `dsh-prompt-mixer` and refocused it on mixing short prompt snippets rather than assigning a role to the model.

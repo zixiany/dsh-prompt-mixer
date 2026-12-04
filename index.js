@@ -227,25 +227,61 @@ export function apply(ctx, config) {
       .join('\n\n')
   }
 
-  /** Prepend or append one text block to the user message that enters a step. */
+  /** Insert the body into one user message without dropping its other blocks. */
   function injectInto(message, body, position) {
     if (body === '') return message
-    const content = Array.isArray(message.content) ? message.content.slice() : []
+    const content = Array.isArray(message.content)
+      ? message.content.slice()
+      : (typeof message.content === 'string' ? [{ type: 'text', text: message.content }] : [])
     if (position === 'before') {
-      content.unshift({ type: 'text', text: body })
+      const first = content[0]
+      if (first !== null && first !== undefined && first.type === 'text' && typeof first.text === 'string') {
+        content[0] = { ...first, text: `${body}\n\n${first.text}` }
+      } else {
+        content.unshift({ type: 'text', text: body })
+      }
     } else {
-      content.push({ type: 'text', text: body })
+      const last = content[content.length - 1]
+      if (last !== null && last !== undefined && last.type === 'text' && typeof last.text === 'string') {
+        content[content.length - 1] = { ...last, text: `${last.text}\n\n${body}` }
+      } else {
+        content.push({ type: 'text', text: body })
+      }
     }
     return { ...message, content }
   }
 
-  /** The index of the last user-role message, or -1. */
-  function lastUserIndex(messages) {
-    for (let index = messages.length - 1; index >= 0; index -= 1) {
+  /**
+   * Indexes of the messages a person actually authored. Synthetic user-role
+   * messages (runtime context, time snapshots, skill catalog, reminders) must
+   * never receive preset bodies, or the presets land in context instead of on
+   * the message the user sent.
+   */
+  function actualUserIndexes(messages) {
+    const indexes = []
+    for (let index = 0; index < messages.length; index += 1) {
       const message = messages[index]
-      if (message !== null && typeof message === 'object' && message.role === 'user') return index
+      if (message === null || typeof message !== 'object' || message.role !== 'user') continue
+      const source = message.source
+      if (source !== null && source !== undefined && typeof source === 'object' && typeof source.kind === 'string' && source.kind !== 'user') continue
+      indexes.push(index)
     }
-    return -1
+    return indexes
+  }
+
+  /** Identify the Session and SessionEvent regardless of argument order. */
+  function pickSessionEvent(args) {
+    let session
+    let event
+    for (const arg of args) {
+      if (arg === null || typeof arg !== 'object') continue
+      if (event === undefined && typeof arg.type === 'string' && arg.seq !== undefined && arg.data !== undefined) {
+        event = arg
+        continue
+      }
+      if (session === undefined && arg.header !== undefined && typeof arg.id === 'string') session = arg
+    }
+    return { session, event }
   }
 
   // Per-turn record kept only in memory: it feeds the chat badge and is not
@@ -273,8 +309,10 @@ export function apply(ctx, config) {
 
   /** sessionId -> disposers registered on that Agent's scoped context. */
   const installed = new Map()
-  /** sessionId -> last turn this plugin already injected into. */
-  const lastInjectedTurn = new Map()
+  /** sessionId -> { turn, ids: Set<messageId> } injected in that turn. */
+  const injectedIds = new Map()
+  /** sessionId -> { turn, ids: Set<presetId> } presets used in that turn. */
+  const turnCache = new Map()
 
   /** Install the pre-step listener on one Agent. */
   function ensureAgent(agent) {
@@ -290,30 +328,61 @@ export function apply(ctx, config) {
         if (decision === null || typeof decision !== 'object' || decision.kind !== 'enter') return decision
 
         const sessionId = agent.id
-        const selected = selectionOf(sessionId)
-        if (selected.length === 0) return decision
-
         const turn = payload !== null && typeof payload === 'object' && typeof payload.turn === 'number' ? payload.turn : 0
-        if (lastInjectedTurn.get(sessionId) === turn) return decision
+        const step = payload !== null && typeof payload === 'object' && typeof payload.step === 'number' ? payload.step : 0
 
-        const body = bodyFor(selected)
+        // Per-turn bookkeeping resets itself when a different turn appears, so
+        // it never depends on a session event being delivered.
+        let injected = injectedIds.get(sessionId)
+        if (injected === undefined || injected.turn !== turn) {
+          injected = { turn, ids: new Set() }
+          injectedIds.set(sessionId, injected)
+        }
+        let cache = turnCache.get(sessionId)
+        if (cache === undefined || cache.turn !== turn) {
+          cache = { turn, ids: new Set() }
+          turnCache.set(sessionId, cache)
+        }
+
+        const selected = selectionOf(sessionId)
+        // A steering message later in the same turn reuses what that turn
+        // already sent, even after the visible one-shot selection was cleared.
+        // Newly selected presets join the same batch.
+        const effectiveSet = new Set(cache.ids)
+        for (const id of selected) effectiveSet.add(id)
+        const effective = Array.from(effectiveSet)
+        if (effective.length === 0) return decision
+
+        const body = bodyFor(effective)
         if (body === '') return decision
 
         const messages = Array.isArray(decision.messages) ? decision.messages.slice() : []
-        const index = lastUserIndex(messages)
-        if (index < 0) return decision
+        let changed = false
 
-        messages[index] = injectInto(messages[index], body, state.settings.position)
-        lastInjectedTurn.set(sessionId, turn)
-        recordTurn(sessionId, turn, effectiveFor(selected).map(preset => preset.name))
+        for (const index of actualUserIndexes(messages)) {
+          const message = messages[index]
+          const key = message !== null && typeof message === 'object' && typeof message.id === 'string' && message.id !== ''
+            ? message.id
+            : `${String(turn)}:${String(step)}:${String(index)}`
+          if (injected.ids.has(key)) continue
+          messages[index] = injectInto(message, body, state.settings.position)
+          injected.ids.add(key)
+          changed = true
+        }
 
-        // One-shot presets are consumed by this send; sticky presets stay
-        // selected for the next message in this Session.
-        const sticky = new Set(state.presets.filter(preset => preset.sticky).map(preset => preset.id))
-        const kept = selected.filter(id => sticky.has(id))
-        if (kept.length !== selected.length) {
-          state.sessions[sessionId] = { selected: kept }
-          void persist()
+        if (!changed) return decision
+        for (const id of effective) cache.ids.add(id)
+        recordTurn(sessionId, turn, effectiveFor(effective).map(preset => preset.name))
+
+        // Clear one-shot presets from the visible selection as soon as the send
+        // is accepted; the turn cache still feeds steering messages.
+        if (selected.length > 0) {
+          const sticky = new Set(state.presets.filter(preset => preset.sticky).map(preset => preset.id))
+          const kept = selected.filter(id => sticky.has(id))
+          if (kept.length !== selected.length) {
+            state.sessions[sessionId] = { selected: kept }
+            void persist()
+          }
         }
 
         return { ...decision, messages }
@@ -452,7 +521,8 @@ export function apply(ctx, config) {
       }
     }
     installed.delete(id)
-    lastInjectedTurn.delete(id)
+    injectedIds.delete(id)
+    turnCache.delete(id)
     turnRecords.delete(id)
   })
 
@@ -467,7 +537,8 @@ export function apply(ctx, config) {
       }
     }
     installed.clear()
-    lastInjectedTurn.clear()
+    injectedIds.clear()
+    turnCache.clear()
     turnRecords.clear()
   }, 'prompt-mixer: scoped registrations')
 
